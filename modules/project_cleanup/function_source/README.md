@@ -7,6 +7,8 @@ This is a simple utility that scans a GCP organization for projects matching cer
 - **Key-Value Pair Exclude:** Projects whose labels contain the provided key-value pair won't be marked for deletion.
 - **Folder ID:** Only projects under this Folder ID will be recursively marked for deletion.
 - **Folder ID Exclude:** Folders in this list (and their sub-folders/projects) won't be traversed or marked for deletion.
+- **Service Perimeters:** Empty or obsolete VPC-SC Service Perimeters matching configured cleanup flags will be marked for deletion if all member projects no longer exist.
+- **Access Levels:** Stale VPC-SC Access Levels matching configured cleanup flags will be marked for deletion if they are unused by any Service Perimeter.
 
 All applicable criteria must be met for a project to be deleted.
 
@@ -16,14 +18,18 @@ The following environment variables may be specified to configure the cleanup ut
 
 | Name | Description | Type | Default | Required |
 |------|-------------|:----:|:-----:|:-----:|
+| `ACCESS_POLICY_NAME` | The name or numeric ID of the Access Policy to clean resources from (e.g., `accessPolicies/123456789` or `123456789`). Required if perimeter or access level cleanup is enabled. | `string` | n/a | no |
 | `BILLING_ACCOUNT` | Billing Account used to provision resources. | `string` | n/a | no |
 | `BILLING_SINKS_PAGE_SIZE ` | The maximum number of Billing Account Log Sinks to return in the call to `BillingAccountsSinksService.List` service. | `number` | n/a | yes |
 | `CLEAN_UP_BILLING_SINKS` | Clean up Billing Account Sinks. | `bool` | n/a | yes |
 | `CLEAN_UP_CAI_FEEDS`| Clean up organization level Cloud Asset Inventory Feeds. | `bool` | n/a | yes |
+| `CLEAN_UP_EMPTY_PERIMETERS` | Clean up empty or obsolete VPC-SC Service Perimeters. | `bool` | n/a | yes |
 | `CLEAN_UP_SCC_NOTIFICATIONS` | Clean up organization level Security Command Center notifications. | `bool` | n/a | yes |
+| `CLEAN_UP_STALE_ACCESS_LEVELS` | Clean up stale Access Levels unused by any Service Perimeter. | `bool` | n/a | yes |
 | `CLEAN_UP_TAG_KEYS` | Clean up organization level Tag Keys. | `bool` | n/a | yes |
 | `DRY_RUN` | If `true`, the function will only log what it would delete without performing deletions. Required; exits fatally if unset. | `bool` | n/a | yes |
-| `MAX_PROJECT_AGE_HOURS` | The project age, in hours, at which point deletion should be considered | integer | n/a | yes |
+| `MAX_PROJECT_AGE_HOURS` | The resource age, in hours, at which point deletion should be considered | integer | n/a | yes |
+| `PERIMETER_CLEANUP_FLAGS` | JSON array string of flags used to identify test perimeters and access levels for cleanup (e.g., `["tftest", "ci"]`). | `list(string)` | n/a | no |
 | `SCC_NOTIFICATIONS_PAGE_SIZE` | The maximum number of notification configs to return in the call to `ListNotificationConfigs` service. The minimun value is 1 and the maximum value is 1000. | `number` | n/a | yes |
 | `TARGET_BILLING_SINKS` | List of Billing Account Log Sinks names regex that will be deleted. Regex example: `.*/sinks/sk-c-logging-.*-billing-.*` | `list(string)` | n/a | no |
 | `TARGET_EXCLUDED_FOLDERS` | JSON array string of Folder IDs to exclude from recursion and project cleanup (e.g., `["1234567890"]`). Invalid IDs exit fatally. | `list(string)` | n/a | no |
