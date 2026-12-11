@@ -406,9 +406,6 @@ func resourcesDoNotExist(resources []string, searchProjects func(query string) (
 			return false
 		}
 	}
-	if len(queryParts) == 0 {
-		return true
-	}
 	query := strings.Join(queryParts, " OR ")
 	projects, err := searchProjects(query)
 	if err != nil {
@@ -416,6 +413,26 @@ func resourcesDoNotExist(resources []string, searchProjects func(query string) (
 		return false
 	}
 	return len(projects) == 0
+}
+
+func isAccessLevelInUse(levelName string, perimeters []*accesscontextmanager.ServicePerimeter) bool {
+	for _, perimeter := range perimeters {
+		if perimeter.Status != nil {
+			for _, l := range perimeter.Status.AccessLevels {
+				if l == levelName {
+					return true
+				}
+			}
+		}
+		if perimeter.Spec != nil {
+			for _, l := range perimeter.Spec.AccessLevels {
+				if l == levelName {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func getServiceManagementServiceOrTerminateExecution(ctx context.Context, client *http.Client) *servicemanagement.APIService {
@@ -1088,22 +1105,11 @@ func invoke(ctx context.Context) {
 
 	cleanStaleAccessLevels := func() {
 		logger.Printf("Starting cleanup of stale Access Levels in [%s]", accessPolicyName)
-		usedAccessLevels := make(map[string]bool)
+		var allPerimeters []*accesscontextmanager.ServicePerimeter
 
 		listPerimetersReq := accessContextManagerService.AccessPolicies.ServicePerimeters.List(accessPolicyName)
 		err := listPerimetersReq.Pages(ctx, func(page *accesscontextmanager.ListServicePerimetersResponse) error {
-			for _, perimeter := range page.ServicePerimeters {
-				if perimeter.Status != nil {
-					for _, levelName := range perimeter.Status.AccessLevels {
-						usedAccessLevels[levelName] = true
-					}
-				}
-				if perimeter.Spec != nil {
-					for _, levelName := range perimeter.Spec.AccessLevels {
-						usedAccessLevels[levelName] = true
-					}
-				}
-			}
+			allPerimeters = append(allPerimeters, page.ServicePerimeters...)
 			return nil
 		})
 		if err != nil {
@@ -1125,7 +1131,7 @@ func invoke(ctx context.Context) {
 					continue
 				}
 
-				if !usedAccessLevels[level.Name] {
+				if !isAccessLevelInUse(level.Name, allPerimeters) {
 					logger.Printf("Access Level [%s] is targeted, old enough, and not in use by any Service Perimeter.", level.Name)
 					if isDryRun {
 						logger.Printf("[DRY RUN] Would delete Access Level [%s]", level.Name)

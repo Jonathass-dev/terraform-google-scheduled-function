@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/api/accesscontextmanager/v1"
 	cloudresourcemanager2 "google.golang.org/api/cloudresourcemanager/v2"
 	cloudresourcemanager3 "google.golang.org/api/cloudresourcemanager/v3"
 )
@@ -200,6 +201,22 @@ func TestGetAccessPolicyNameOrTerminateExecution_EmptyWhenDisabled(t *testing.T)
 	}
 }
 
+func TestGetAccessPolicyNameOrTerminateExecution_EmptyWhenEnabled(t *testing.T) {
+	if os.Getenv("BE_CRASHER") == "1" {
+		_ = os.Setenv("ACCESS_POLICY_NAME", "")
+		getAccessPolicyNameOrTerminateExecution()
+		return
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=TestGetAccessPolicyNameOrTerminateExecution_EmptyWhenEnabled")
+	cmd.Env = append(os.Environ(), "BE_CRASHER=1", "CLEAN_UP_EMPTY_PERIMETERS=true", "ACCESS_POLICY_NAME=")
+	err := cmd.Run()
+	if e, ok := err.(*exec.ExitError); ok && !e.Success() {
+		return // Exited with failure as expected (fail-closed)
+	}
+	t.Fatalf("Process ran with err %v, expected exit status failure when ACCESS_POLICY_NAME is empty and cleanup is enabled", err)
+}
+
 func TestGetAccessPolicyNameOrTerminateExecution_Invalid(t *testing.T) {
 	if os.Getenv("BE_CRASHER") == "1" {
 		_ = os.Setenv("ACCESS_POLICY_NAME", "invalid-policy-name")
@@ -313,5 +330,48 @@ func TestResourcesDoNotExist(t *testing.T) {
 	}
 	if resourcesDoNotExist([]string{"projects/1234567890"}, mockSearchError) {
 		t.Errorf("Expected resourcesDoNotExist to return false on search error, got true")
+	}
+}
+
+func TestIsAccessLevelInUse(t *testing.T) {
+	perimeters := []*accesscontextmanager.ServicePerimeter{
+		{
+			Name: "accessPolicies/123/servicePerimeters/perim1",
+			Status: &accesscontextmanager.ServicePerimeterConfig{
+				AccessLevels: []string{
+					"accessPolicies/123/accessLevels/level_in_status",
+				},
+			},
+			Spec: &accesscontextmanager.ServicePerimeterConfig{
+				AccessLevels: []string{
+					"accessPolicies/123/accessLevels/level_in_spec",
+				},
+			},
+		},
+		{
+			Name:   "accessPolicies/123/servicePerimeters/empty_perim",
+			Status: nil,
+			Spec:   nil,
+		},
+	}
+
+	// 1. Level in Status -> in use (true)
+	if !isAccessLevelInUse("accessPolicies/123/accessLevels/level_in_status", perimeters) {
+		t.Errorf("Expected level_in_status to be reported as in use, got false")
+	}
+
+	// 2. Level in Spec -> in use (true)
+	if !isAccessLevelInUse("accessPolicies/123/accessLevels/level_in_spec", perimeters) {
+		t.Errorf("Expected level_in_spec to be reported as in use, got false")
+	}
+
+	// 3. Level not in any perimeter -> stale / not in use (false)
+	if isAccessLevelInUse("accessPolicies/123/accessLevels/stale_level", perimeters) {
+		t.Errorf("Expected stale_level to be reported as not in use, got true")
+	}
+
+	// 4. Empty perimeters slice -> not in use (false)
+	if isAccessLevelInUse("accessPolicies/123/accessLevels/level_in_status", nil) {
+		t.Errorf("Expected nil perimeters to return false, got true")
 	}
 }
